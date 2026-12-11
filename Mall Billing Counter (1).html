@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mall Billing Counter</title>
+<style>
+:root{--bg:#f4f6f5;--card:#fff;--ink:#14211f;--mute:#5a6b68;--acc:#0f766e;--accink:#fff;--line:#d8e0de;--bad:#b42318;--soft:#e6f2f0;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e1514;--card:#16201e;--ink:#e8f0ee;--mute:#9fb2ae;--acc:#2dd4bf;--accink:#06201c;--line:#2a3a37;--bad:#fda29b;--soft:#1d2e2b}}
+:root[data-theme="dark"]{--bg:#0e1514;--card:#16201e;--ink:#e8f0ee;--mute:#9fb2ae;--acc:#2dd4bf;--accink:#06201c;--line:#2a3a37;--bad:#fda29b;--soft:#1d2e2b}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:520px;margin:0 auto;padding:16px}
+h1{font-size:1.4rem;margin:0}
+h2{font-size:1.05rem;margin:20px 0 8px}
+.sub{color:var(--mute);margin:2px 0 14px}
+input,select{width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit}
+button{font:inherit;cursor:pointer;border-radius:8px}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+#items{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.item{text-align:left;padding:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.item b{display:block}
+.item span{color:var(--mute);font-size:.85rem}
+.cartrow{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
+.cartrow .nm{flex:1}
+.cartrow .nm small{display:block;color:var(--mute)}
+.q{width:34px;height:34px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.amt{min-width:84px;text-align:right;font-variant-numeric:tabular-nums}
+.grid3{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.grid3 label{font-size:.85rem;color:var(--mute)}
+.grid3 .wide{grid-column:1/-1}
+.box{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin-top:12px}
+.tr{display:flex;justify-content:space-between;padding:3px 0;font-variant-numeric:tabular-nums}
+.tr.big{font-weight:700;font-size:1.2rem;border-top:1px solid var(--line);margin-top:6px;padding-top:8px}
+.primary{width:100%;padding:13px;border:0;background:var(--acc);color:var(--accink);font-weight:700;margin-top:12px}
+.ghost{width:100%;padding:11px;border:1px solid var(--line);background:transparent;color:var(--ink);margin-top:8px}
+#msg{color:var(--bad);min-height:1.4em;margin:8px 0 0}
+.empty{color:var(--mute);padding:8px 0}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{padding:6px 4px;border-bottom:1px solid var(--line);text-align:right}
+th:first-child,td:first-child{text-align:left}
+.meta{color:var(--mute);font-size:.9rem}
+</style>
+</head>
+<body>
+<main>
+<h1>Mall Billing Counter</h1>
+<p class="sub">Add items, set discount, generate the bill.</p>
+
+<section id="shop">
+  <input id="q" type="search" placeholder="Search item" aria-label="Search item">
+  <div id="items"></div>
+
+  <h2>Cart</h2>
+  <div id="cart"></div>
+
+  <div class="grid3">
+    <label class="wide">Customer name<input id="cn" placeholder="Walk-in customer"></label>
+    <label>Discount % (max 20)<input id="dc" type="number" min="0" max="20" value="0" inputmode="numeric"></label>
+    <label>Payment<select id="pm"><option>Cash</option><option>UPI</option><option>Card</option></select></label>
+  </div>
+
+  <div class="box" id="sum"></div>
+  <p id="msg" role="alert"></p>
+  <button class="primary" id="gen">Generate bill</button>
+  <button class="ghost" id="clr">Clear cart</button>
+</section>
+
+<section id="bill" hidden></section>
+</main>
+
+<script>
+const P=[["Cotton shirt",799,5],["Denim jeans",1499,12],["Running shoes",2499,18],["Backpack",1199,18],["Headphones",1799,18],["Perfume",999,18],["Wrist watch",2999,18],["Chocolate box",349,12],["T-shirt",499,5],["Water bottle",299,18],["Sunglasses",899,18],["Socks pack",199,5]].map((p,i)=>({id:i,n:p[0],p:p[1],g:p[2]}));
+let cart={},billNo=1001;
+const $=id=>document.getElementById(id);
+const fmt=n=>"₹"+n.toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
+const esc=s=>s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+function drawItems(){
+  const t=$("q").value.trim().toLowerCase();
+  $("items").innerHTML=P.filter(x=>x.n.toLowerCase().includes(t)).map(x=>
+    `<button class="item" data-add="${x.id}"><b>${x.n}</b><span>${fmt(x.p)} · GST ${x.g}%</span></button>`).join("")||'<p class="empty">No item found.</p>';
+}
+function calc(){
+  const d=Math.min(20,Math.max(0,+$("dc").value||0))/100;
+  let sub=0,gst=0;const lines=[];
+  for(const id in cart){const it=P[id],q=cart[id],a=it.p*q;sub+=a;gst+=a*(1-d)*it.g/100;lines.push({it,q,a});}
+  const disc=sub*d;
+  return{lines,sub,disc,gst,tot:sub-disc+gst};
+}
+function drawCart(){
+  const c=calc();
+  $("cart").innerHTML=c.lines.length?c.lines.map(l=>
+    `<div class="cartrow"><div class="nm">${l.it.n}<small>${fmt(l.it.p)} each</small></div>
+    <button class="q" data-dec="${l.it.id}" aria-label="Less">−</button><b>${l.q}</b>
+    <button class="q" data-add="${l.it.id}" aria-label="More">+</button>
+    <div class="amt">${fmt(l.a)}</div></div>`).join(""):'<p class="empty">Cart is empty. Tap an item to add it.</p>';
+  $("sum").innerHTML=`<div class="tr"><span>Subtotal</span><span>${fmt(c.sub)}</span></div>
+  <div class="tr"><span>Discount</span><span>− ${fmt(c.disc)}</span></div>
+  <div class="tr"><span>GST</span><span>${fmt(c.gst)}</span></div>
+  <div class="tr big"><span>Total</span><span>${fmt(c.tot)}</span></div>`;
+}
+function msg(t){$("msg").textContent=t}
+
+$("items").onclick=$("cart").onclick=e=>{
+  const b=e.target.closest("button");if(!b)return;
+  if(b.dataset.add!==undefined){const id=b.dataset.add;cart[id]=Math.min(99,(cart[id]||0)+1)}
+  if(b.dataset.dec!==undefined){const id=b.dataset.dec;if(--cart[id]<=0)delete cart[id]}
+  msg("");drawCart();
+};
+$("q").oninput=drawItems;
+$("dc").oninput=()=>{const v=+$("dc").value;if(v>20||v<0)msg("Discount must be between 0 and 20.");else msg("");drawCart()};
+$("clr").onclick=()=>{cart={};msg("");drawCart()};
+$("gen").onclick=()=>{
+  const c=calc();
+  if(!c.lines.length){msg("Add at least one item before generating the bill.");return}
+  const name=esc($("cn").value.trim()||"Walk-in customer");
+  const rows=c.lines.map(l=>`<tr><td>${l.it.n}</td><td>${l.q}</td><td>${fmt(l.it.p)}</td><td>${fmt(l.a)}</td></tr>`).join("");
+  $("bill").innerHTML=`<div class="box"><h2 style="margin-top:0">Sunrise Mall – Tax Invoice</h2>
+  <p class="meta">Bill no. ${billNo++}<br>${new Date().toLocaleString("en-IN")}<br>Customer: ${name}<br>Payment: ${$("pm").value}</p>
+  <div class="scroll"><table><thead><tr><th>Item</th><th>Qty</th><th>Rate</th><th>Amount</th></tr></thead><tbody>${rows}</tbody></table></div>
+  <div class="tr" style="margin-top:8px"><span>Subtotal</span><span>${fmt(c.sub)}</span></div>
+  <div class="tr"><span>Discount</span><span>− ${fmt(c.disc)}</span></div>
+  <div class="tr"><span>GST</span><span>${fmt(c.gst)}</span></div>
+  <div class="tr big"><span>Grand total</span><span>${fmt(c.tot)}</span></div>
+  <p class="meta">Thank you for shopping with us.</p></div>
+  <button class="primary" id="nb">Start new bill</button>`;
+  $("shop").hidden=true;$("bill").hidden=false;window.scrollTo(0,0);
+  $("nb").onclick=()=>{cart={};$("cn").value="";$("dc").value=0;$("bill").hidden=true;$("shop").hidden=false;msg("");drawCart()};
+};
+drawItems();drawCart();
+</script>
+</body>
+</html>
